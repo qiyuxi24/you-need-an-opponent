@@ -1,0 +1,18 @@
+# 依赖与产物
+node_modules/
+
+# 生成产物：由 scripts/build.mjs 生成，CI 里重新生成
+site/
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 本地预览
+.preview/

@@ -1,0 +1,14 @@
+{
+  "name": "you-need-an-opponent",
+  "version": "0.0.1",
+  "private": true,
+  "description": "《你写不好议论文，是因为你没有对手》——一本讲议论文方法论的书，开源全文",
+  "license": "CC-BY-NC-SA-4.0",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,6 @@
+# 统一按 LF 存储，检出时由 git 按平台转换
+* text=auto eol=lf
+*.md text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
