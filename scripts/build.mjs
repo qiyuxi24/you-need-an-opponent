@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BOOK = join(ROOT, 'book')
 const OUT = join(ROOT, 'site', 'book')
+const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 
 /** 章节顺序。新加章节在这里登记，否则不会出现在导航里。 */
 const ORDER = [
@@ -255,7 +256,7 @@ ${prev ? `<a class="prev" href="${prev.href}">← ${esc(prev.title)}</a>` : '<sp
 ${next ? `<a class="next" href="${next.href}">${esc(next.title)} →</a>` : '<span></span>'}
 </footer>
 <footer class="meta">
-<p>《你写不好议论文，是因为你没有对手》v0.0.1 ·
+<p>《你写不好议论文，是因为你没有对手》v${VERSION} ·
 <a href="https://github.com/qiyuxi24/you-need-an-opponent">GitHub</a> ·
 CC BY-NC-SA 4.0</p>
 <p>觉得哪一章读不下去，去仓库提个 issue。那比「写得不错」有用得多。</p>
