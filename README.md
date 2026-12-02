@@ -88,4 +88,4 @@
 
 ## 版本
 
-v0.0.1 — 初稿。见 [CHANGELOG.md](CHANGELOG.md)。
+v0.0.2 — 修掉站点四处 bug、书内四处自相矛盾，新增起标题方法一节。见 [CHANGELOG.md](CHANGELOG.md)。
