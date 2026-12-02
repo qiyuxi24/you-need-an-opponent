@@ -6,7 +6,7 @@
  * 用法：node scripts/build.mjs
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync, rmSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -14,6 +14,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const BOOK = join(ROOT, 'book')
 const OUT = join(ROOT, 'site', 'book')
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
+
+/**
+ * 本地待办清单。**刻意不提交**（.gitignore 挡着）。
+ * 文件存在时才渲染 site/TODO.html 并在侧边栏挂入口；CI 里没有这个文件，入口自动消失。
+ */
+const TODO_SRC = join(ROOT, 'TODO.md')
+const HAS_TODO = existsSync(TODO_SRC)
 
 /** 章节顺序。新加章节在这里登记，否则不会出现在导航里。 */
 const ORDER = [
@@ -111,8 +118,22 @@ function renderTable(lines) {
   return html
 }
 
+/**
+ * 剥掉 HTML 注释（如 <!-- book-v2 第 2 章 -->）。
+ * 不剥的话它会被当成普通段落，转义后印在页面上，读者会看到 &lt;!-- book-v2 第 2 章 --&gt;。
+ *
+ * 但要跳过代码：``` 围栏块和 `行内代码` 里出现的 `<!--` 是**正文**，比如讲这个 bug 本身的时候。
+ * split 带捕获组时，下标为奇数的段就是那两段代码。
+ */
+function stripHtmlComments(md) {
+  return md
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/<!--[\s\S]*?-->/g, '')))
+    .join('')
+}
+
 function mdToHtml(md) {
-  const lines = md.split(/\r?\n/)
+  const lines = stripHtmlComments(md).split(/\r?\n/)
   const out = []
   let i = 0
 
@@ -217,25 +238,36 @@ function titleOf(md) {
   return m ? m[1].trim() : '无标题'
 }
 
-function nav(current) {
-  let html = '<nav class="toc">\n<p class="toc-title"><a href="../index.html">你写不好议论文，是因为你没有对手</a></p>\n'
+function nav(current, { chapterPrefix = '', homeHref = '../index.html', todoHref = '../TODO.html' } = {}) {
+  let html = `<nav class="toc">\n<p class="toc-title"><a href="${homeHref}">你写不好议论文，是因为你没有对手</a></p>\n`
   for (const g of GROUPS) {
     html += `<p class="toc-group">${g.title}</p>\n<ul>\n`
     for (const f of g.files) {
       if (!existsSync(join(BOOK, f))) continue
-      const href = f.replace(/\.md$/, '.html')
+      const href = chapterPrefix + f.replace(/\.md$/, '.html')
       const t = titleOf(readFileSync(join(BOOK, f), 'utf8'))
       const cls = f === current ? ' class="current"' : ''
       html += `<li${cls}><a href="${href}">${esc(t)}</a></li>\n`
     }
     html += '</ul>\n'
   }
+  if (HAS_TODO) {
+    const cls = current === 'TODO.md' ? ' class="current"' : ''
+    html += `<p class="toc-group">本地</p>\n<ul>\n`
+    html += `<li${cls}><a href="${todoHref}">待办清单</a></li>\n`
+    html += '</ul>\n'
+  }
   html += '</nav>'
   return html
 }
 
-function page({ title, body, current, prev, next, index = false }) {
-  const depth = index ? '' : '../'
+function page({ title, body, current, prev, next, index = false, root = false }) {
+  // site/index.html 与 site/TODO.html 在根；site/book/*.html 在子目录。
+  // 根页面引用章节要带 book/ 前缀，章节页直接同级引用。
+  const depth = index || root ? '' : '../'
+  const navOpts = index || root
+    ? { chapterPrefix: 'book/', homeHref: 'index.html', todoHref: 'TODO.html' }
+    : { chapterPrefix: '', homeHref: '../index.html', todoHref: '../TODO.html' }
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -246,7 +278,7 @@ function page({ title, body, current, prev, next, index = false }) {
 </head>
 <body>
 <div class="layout">
-${index ? '<aside class="sidebar">' + nav('') + '</aside>' : '<aside class="sidebar">' + nav(current) + '</aside>'}
+<aside class="sidebar">${nav(current, navOpts)}</aside>
 <main>
 <article>
 ${body}
@@ -313,4 +345,34 @@ writeFileSync(
 // 样式
 writeFileSync(join(ROOT, 'site', 'style.css'), readFileSync(join(ROOT, 'scripts', 'style.css'), 'utf8'), 'utf8')
 
-console.log(`生成 ${ORDER.length} 章 + 首页 -> site/`)
+// README 里 [CHANGELOG.md](CHANGELOG.md) 会被 fixHref 改成 CHANGELOG.html，
+// 所以这里必须真的产出一个 CHANGELOG.html，否则首页那个链接是 404。
+const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')
+writeFileSync(
+  join(ROOT, 'site', 'CHANGELOG.html'),
+  page({ title: titleOf(changelog), body: mdToHtml(changelog), current: '', root: true }),
+  'utf8',
+)
+
+// README 里 [LICENSE](LICENSE) 不会被改写，链接相对 site/index.html，
+// 所以要把 LICENSE 原样复制进 site/，否则同样是 404。
+copyFileSync(join(ROOT, 'LICENSE'), join(ROOT, 'site', 'LICENSE'))
+
+// 本地待办清单：只在 TODO.md 存在时生成，不进版本库，CI 里自然没有
+const TODO_OUT = join(ROOT, 'site', 'TODO.html')
+if (HAS_TODO) {
+  const todo = readFileSync(TODO_SRC, 'utf8')
+  writeFileSync(
+    TODO_OUT,
+    page({ title: titleOf(todo), body: mdToHtml(todo), current: 'TODO.md', root: true }),
+    'utf8',
+  )
+} else if (existsSync(TODO_OUT)) {
+  // site/ 不会被清空。TODO.md 被删掉后，上一次的产物会留在原地变成孤儿页，
+  // 而且它自己的侧边栏还挂着「待办清单」入口。这里主动清掉。
+  rmSync(TODO_OUT)
+}
+
+console.log(
+  `生成 ${ORDER.length} 章 + 首页${HAS_TODO ? ' + 待办清单' : ''} -> site/`,
+)
